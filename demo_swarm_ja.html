@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>群れの知能 — 体験デモ</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07070f;--bg2:#0d0d1a;--bg3:#111120;--card:#16162a;
+  --gold:#f0c040;--blue:#78c8ff;--green:#70e890;
+  --red:#f05040;--white:#eaeaf5;--grey:#7070a0;--grey2:#2a2a45;
+}
+html,body{height:100%;overflow:hidden;touch-action:manipulation}
+body{
+  background:var(--bg);color:var(--white);
+  font-family:'Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic',sans-serif;
+  display:flex;flex-direction:column;
+}
+
+/* ── HEADER ── */
+header{
+  flex-shrink:0;
+  padding:7px 14px 6px;
+  background:var(--bg2);
+  border-bottom:1px solid rgba(255,255,255,.07);
+  display:flex;align-items:center;justify-content:space-between;
+  gap:8px;
+}
+.title-block .kicker{
+  font-size:8px;letter-spacing:.14em;color:var(--gold);
+  text-transform:uppercase;font-weight:700;margin-bottom:1px;
+}
+.title-block h1{
+  font-size:14px;font-weight:700;color:var(--white);line-height:1.25;
+}
+.title-block h1 em{color:var(--gold);font-style:normal}
+.title-block .affil{font-size:8px;color:var(--grey);margin-top:1px}
+
+/* ── CANVAS ── */
+#canvas{
+  flex:1;display:block;width:100%;
+  background:linear-gradient(180deg,#080818 0%,#0a0a1c 100%);
+  cursor:crosshair;touch-action:none;
+}
+
+/* ── MODE BAR ── */
+.mode-bar{
+  flex-shrink:0;display:flex;gap:0;
+  background:var(--bg2);
+  border-top:1px solid rgba(255,255,255,.07);
+  border-bottom:1px solid rgba(255,255,255,.04);
+}
+.mode-btn{
+  flex:1;padding:8px 3px 7px;
+  font-size:10px;line-height:1.3;
+  border:none;background:none;color:var(--grey);
+  cursor:pointer;font-family:inherit;
+  border-bottom:2.5px solid transparent;
+  transition:all .18s;text-align:center;
+  user-select:none;
+}
+.mode-btn .mb-icon{display:block;font-size:16px;margin-bottom:1px}
+.mode-btn.active-watch {color:var(--gold);  border-bottom-color:var(--gold);  background:rgba(240,192,64,.05)}
+.mode-btn.active-obs   {color:var(--red);   border-bottom-color:var(--red);   background:rgba(240,80,64,.05)}
+.mode-btn.active-flower{color:var(--green); border-bottom-color:var(--green); background:rgba(112,232,144,.05)}
+
+/* ── CONTROLS ── */
+.ctrl-area{
+  flex-shrink:0;padding:8px 12px 9px;
+  background:var(--bg2);
+}
+.btn-row{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}
+.pill{
+  padding:5px 11px;font-size:11px;border-radius:20px;
+  border:1px solid rgba(255,255,255,.13);
+  background:var(--card);color:var(--white);
+  cursor:pointer;font-family:inherit;transition:all .13s;
+  user-select:none;-webkit-tap-highlight-color:transparent;
+}
+.pill:active{transform:scale(.94)}
+.pill.red  {border-color:rgba(240,80,64,.3);  color:var(--red);  background:rgba(240,80,64,.08)}
+.pill.blue {border-color:rgba(120,200,255,.28);color:var(--blue); background:rgba(120,200,255,.07)}
+.pill.grey {border-color:rgba(255,255,255,.1); color:var(--grey); background:rgba(255,255,255,.03)}
+
+/* stat row */
+.stat-row{display:flex;gap:5px;margin-bottom:6px}
+.stat{
+  flex:1;background:var(--bg3);border:1px solid rgba(255,255,255,.05);
+  border-radius:7px;padding:5px 7px;text-align:center;
+}
+.stat .n{font-size:15px;font-weight:700;color:var(--gold);line-height:1}
+.stat .d{font-size:8px;color:var(--grey);margin-top:2px;line-height:1.3}
+.stat.blue .n{color:var(--blue)}.stat.green .n{color:var(--green)}.stat.red .n{color:var(--red)}
+
+/* slider */
+.slider-row{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.slider-row label{font-size:10px;color:var(--grey);white-space:nowrap;min-width:54px}
+input[type=range]{
+  flex:1;-webkit-appearance:none;height:4px;
+  border-radius:2px;background:var(--grey2);outline:none;cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:17px;height:17px;
+  border-radius:50%;background:var(--gold);cursor:pointer;
+}
+.slider-row .val{font-size:11px;font-weight:700;color:var(--gold);min-width:24px;text-align:right}
+
+/* insight */
+.insight{
+  padding:7px 10px;background:var(--bg3);
+  border-radius:7px;border-left:2.5px solid var(--gold);
+  font-size:10.5px;color:var(--grey);line-height:1.65;
+  transition:color .3s,border-color .3s;
+  min-height:36px;
+}
+.insight.hi{color:var(--white)}
+.insight.c-obs{border-left-color:var(--red)}
+.insight.c-flower{border-left-color:var(--green)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="title-block">
+    <div class="kicker">神奈川工科大学 情報工学科 陳研究室</div>
+    <h1>群れの知能 — <em>どこから生まれるのか？</em></h1>
+    <div class="affil">chen@ic.kanagawa-it.ac.jp</div>
+  </div>
+</header>
+
+<canvas id="canvas"></canvas>
+
+<!-- MODE BAR -->
+<div class="mode-bar">
+  <button class="mode-btn active-watch" id="mb-watch" onclick="setMode('watch')">
+    <span class="mb-icon">👁</span>観察
+  </button>
+  <button class="mode-btn" id="mb-obs" onclick="setMode('obs')">
+    <span class="mb-icon">🪨</span>障害物を置く
+  </button>
+  <button class="mode-btn" id="mb-flower" onclick="setMode('flower')">
+    <span class="mb-icon">🌸</span>花を置く
+  </button>
+</div>
+
+<div class="ctrl-area">
+  <div class="stat-row">
+    <div class="stat">
+      <div class="n" id="sn-bees">80</div>
+      <div class="d">ハチの数</div>
+    </div>
+    <div class="stat blue">
+      <div class="n" id="sn-obs">0</div>
+      <div class="d">障害物</div>
+    </div>
+    <div class="stat green">
+      <div class="n" id="sn-flowers">1</div>
+      <div class="d">花の数</div>
+    </div>
+  </div>
+
+  <div class="slider-row">
+    <label>ハチの数</label>
+    <input type="range" id="sl-n" min="10" max="200" value="80" oninput="onChangeN(+this.value)">
+    <span class="val" id="vn">80</span>
+  </div>
+  <div class="slider-row">
+    <label>知覚範囲</label>
+    <input type="range" id="sl-r" min="20" max="130" value="65" oninput="onChangeR(+this.value)">
+    <span class="val" id="vr">65</span>
+  </div>
+
+  <div class="btn-row">
+    <button class="pill red"  onclick="doScatter()">💥 散乱</button>
+    <button class="pill blue" onclick="doRegroup()">🐝 集合</button>
+    <button class="pill"      onclick="clearObs()">🗑 障害物クリア</button>
+    <button class="pill grey" onclick="resetAll()">↺ リセット</button>
+  </div>
+
+  <div class="insight" id="insight">
+    👁 <strong>観察モード</strong>：ハチたちは3つのルールだけで動いています。スライダーやボタンを試してみましょう。上のボタンで「障害物を置く」モードに切り替えると、群れがどう回避するか観察できます。
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CANVAS
+// ═══════════════════════════════════════════════════════
+const cv  = document.getElementById('canvas');
+const DPR = Math.min(window.devicePixelRatio || 1, 2);
+let cx, W, H;
+
+function setupCanvas() {
+  const r = cv.getBoundingClientRect();
+  W = r.width; H = r.height;
+  cv.width  = W * DPR;
+  cv.height = H * DPR;
+  cx = cv.getContext('2d');
+  cx.scale(DPR, DPR);
+}
+
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let bees      = [];
+let obstacles = [];   // { x, y, r }
+let flowers   = [];   // { x, y }
+let N         = 80;
+let R         = 65;
+let scattered = false;
+let mode      = 'watch';  // 'watch' | 'obs' | 'flower'
+let animId;
+
+// ═══════════════════════════════════════════════════════
+// INIT & BUILD
+// ═══════════════════════════════════════════════════════
+function init() {
+  setupCanvas();
+  flowers = [{ x: W * 0.78, y: H * 0.28 }];
+  obstacles = [];
+  buildBees();
+  updateStats();
+  if (animId) cancelAnimationFrame(animId);
+  loop();
+}
+
+function buildBees() {
+  const hx = W * 0.18, hy = H * 0.62;
+  bees = Array.from({ length: N }, () => ({
+    x:  hx + (Math.random() - 0.5) * 60,
+    y:  hy + (Math.random() - 0.5) * 60,
+    vx: (Math.random() - 0.5) * 1.8,
+    vy: (Math.random() - 0.5) * 1.8,
+    hue: 30 + Math.random() * 25,
+    phase: Math.random() * Math.PI * 2,
+  }));
+}
+
+// ═══════════════════════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════════════════════
+const MODE_LABELS = {
+  'mb-watch' : 'active-watch',
+  'mb-obs'   : 'active-obs',
+  'mb-flower': 'active-flower',
+};
+
+function setMode(m) {
+  mode = m;
+  ['mb-watch','mb-obs','mb-flower'].forEach(id => {
+    document.getElementById(id).className = 'mode-btn';
+  });
+  const map = { watch:'mb-watch', obs:'mb-obs', flower:'mb-flower' };
+  document.getElementById(map[m]).className = 'mode-btn active-' + m;
+
+  const msgs = {
+    watch : ['👁 <strong>観察モード</strong>：ハチたちは3つのルールだけで動いています。スライダーやボタンを試してみましょう。上のボタンで「障害物を置く」モードに切り替えると、群れがどう回避するか観察できます。', ''],
+    obs   : ['🪨 <strong>障害物モード</strong>：画面をタップ / クリックすると岩を置けます。群れが自動的に回避ルートを見つけます——誰も命令していないのに！障害物を増やすほど面白くなります。', 'c-obs'],
+    flower: ['🌸 <strong>花モード</strong>：画面をタップ / クリックすると花を好きな場所に移動できます。群れ全体が新しい目標に向かいます——誰が「決断」したのでしょう？', 'c-flower'],
+  };
+  const [html, cls] = msgs[m];
+  setInsight(html, cls);
+  cv.style.cursor = m === 'watch' ? 'default' : 'crosshair';
+}
+
+function onChangeN(v) {
+  N = v;
+  document.getElementById('vn').textContent = v;
+  buildBees();
+  updateStats();
+}
+
+function onChangeR(v) {
+  R = v;
+  document.getElementById('vr').textContent = v;
+}
+
+function doScatter() {
+  scattered = true;
+  bees.forEach(b => {
+    b.vx = (Math.random() - 0.5) * 7;
+    b.vy = (Math.random() - 0.5) * 7;
+  });
+  setInsight('💥 群れが散乱しました！バラバラになると知能は消えます。「集合」を押して、ルールだけで秩序が戻るか確かめてください。', 'c-obs');
+}
+
+function doRegroup() {
+  scattered = false;
+  setInsight('🐝 ルールが復活！リーダーなしで群れが再形成されます。知能は個体ではなく、<strong>関係の中</strong>に宿ります——これが分散知能です。', '');
+  document.getElementById('insight').classList.add('hi');
+}
+
+function clearObs() {
+  obstacles = [];
+  updateStats();
+  setInsight('🗑 障害物をクリアしました。再び置いてみてください。', '');
+}
+
+function resetAll() {
+  // full reset to initial state
+  scattered = false;
+  mode      = 'watch';
+  N = 80; R = 65;
+  document.getElementById('sl-n').value = 80;
+  document.getElementById('vn').textContent = 80;
+  document.getElementById('sl-r').value = 65;
+  document.getElementById('vr').textContent = 65;
+  obstacles = [];
+  flowers   = [{ x: W * 0.78, y: H * 0.28 }];
+  buildBees();
+  updateStats();
+  setMode('watch');
+}
+
+function setInsight(html, colorClass) {
+  const el = document.getElementById('insight');
+  el.innerHTML = html;
+  el.className = 'insight' + (colorClass ? ' ' + colorClass : '');
+}
+
+function updateStats() {
+  document.getElementById('sn-bees').textContent    = N;
+  document.getElementById('sn-obs').textContent     = obstacles.length;
+  document.getElementById('sn-flowers').textContent = flowers.length;
+}
+
+// ═══════════════════════════════════════════════════════
+// CLICK / TOUCH — place obstacle or flower
+// ═══════════════════════════════════════════════════════
+function getPos(e) {
+  const r = cv.getBoundingClientRect();
+  const src = e.changedTouches ? e.changedTouches[0] : e;
+  return { x: src.clientX - r.left, y: src.clientY - r.top };
+}
+
+function handlePlace(e) {
+  if (mode === 'watch') return;
+  const { x, y } = getPos(e);
+
+  if (mode === 'obs') {
+    // don't place too close to the flower
+    if (flowers.some(f => Math.hypot(f.x - x, f.y - y) < 48)) return;
+    obstacles.push({ x, y, r: 16 + Math.random() * 12 });
+    updateStats();
+    setInsight(`🪨 障害物を置きました（計 ${obstacles.length} 個）。群れが回避ルートを探します！`, 'c-obs');
+  } else if (mode === 'flower') {
+    // don't place on top of obstacles
+    if (obstacles.some(o => Math.hypot(o.x - x, o.y - y) < 48)) return;
+    flowers = [{ x, y }];
+    updateStats();
+    setInsight('🌸 花を移動しました！群れ全体が新しい目標に向かいます——指示なしで。', 'c-flower hi');
+  }
+}
+
+cv.addEventListener('click',    handlePlace);
+cv.addEventListener('touchend', e => { e.preventDefault(); handlePlace(e); }, { passive: false });
+
+// ═══════════════════════════════════════════════════════
+// SIMULATION TICK
+// ═══════════════════════════════════════════════════════
+function tick() {
+  const flower = flowers[flowers.length - 1] || { x: W * 0.78, y: H * 0.28 };
+
+  bees.forEach(b => {
+    b.phase += 0.06;
+
+    if (scattered) {
+      b.vx += (Math.random() - 0.5) * 0.35;
+      b.vy += (Math.random() - 0.5) * 0.35;
+    } else {
+      // — Flocking —
+      let ax = 0, ay = 0, cohX = 0, cohY = 0, sepX = 0, sepY = 0, n = 0;
+      for (const o of bees) {
+        if (o === b) continue;
+        const dx = o.x - b.x, dy = o.y - b.y;
+        const d  = Math.hypot(dx, dy);
+        if (d < R && d > 0) {
+          ax += o.vx; ay += o.vy;
+          cohX += o.x; cohY += o.y;
+          if (d < 22) { sepX -= dx / d; sepY -= dy / d; }
+          n++;
+        }
+      }
+      if (n > 0) {
+        b.vx += (ax / n - b.vx) * 0.04 + (cohX / n - b.x) * 0.003 + sepX * 0.055;
+        b.vy += (ay / n - b.vy) * 0.04 + (cohY / n - b.y) * 0.003 + sepY * 0.055;
+      }
+
+      // — Flower attraction —
+      const fx = flower.x - b.x, fy = flower.y - b.y;
+      const fd = Math.hypot(fx, fy) || 1;
+      b.vx += fx / fd * 0.065;
+      b.vy += fy / fd * 0.065;
+
+      // — Obstacle avoidance —
+      for (const o of obstacles) {
+        const dx = b.x - o.x, dy = b.y - o.y;
+        const d  = Math.hypot(dx, dy);
+        const margin = o.r + 28;
+        if (d < margin && d > 0) {
+          const f = (margin - d) / margin;
+          b.vx += (dx / d) * f * 2.2;
+          b.vy += (dy / d) * f * 2.2;
+        }
+      }
+    }
+
+    // — Speed cap —
+    const spMax = scattered ? 4.5 : 2.8;
+    const sp = Math.hypot(b.vx, b.vy);
+    if (sp > spMax) { b.vx = b.vx / sp * spMax; b.vy = b.vy / sp * spMax; }
+
+    // — Damping & wall bounce —
+    b.vx *= 0.90; b.vy *= 0.90;
+    b.x  = Math.max(6, Math.min(W - 6, b.x + b.vx));
+    b.y  = Math.max(6, Math.min(H - 6, b.y + b.vy));
+    if (b.x <= 6 || b.x >= W - 6) b.vx *= -0.6;
+    if (b.y <= 6 || b.y >= H - 6) b.vy *= -0.6;
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// DRAW
+// ═══════════════════════════════════════════════════════
+function draw() {
+  cx.clearRect(0, 0, W, H);
+
+  // background
+  const bg = cx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#080818'); bg.addColorStop(1, '#0b0b1e');
+  cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+
+  // hive indicator
+  const hx = W * 0.18, hy = H * 0.62;
+  const hg = cx.createRadialGradient(hx, hy, 0, hx, hy, 36);
+  hg.addColorStop(0, 'rgba(240,192,64,.14)'); hg.addColorStop(1, 'rgba(240,192,64,0)');
+  cx.beginPath(); cx.arc(hx, hy, 36, 0, Math.PI * 2);
+  cx.fillStyle = hg; cx.fill();
+  cx.font = '18px serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  cx.fillText('⬡', hx, hy);
+  cx.fillStyle = 'rgba(240,192,64,.5)';
+  cx.font = '9px sans-serif';
+  cx.fillText('巣', hx, hy + 16);
+
+  // obstacles
+  obstacles.forEach(o => {
+    const og = cx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+    og.addColorStop(0, 'rgba(200,160,80,.35)'); og.addColorStop(1, 'rgba(120,80,30,.12)');
+    cx.beginPath(); cx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+    cx.fillStyle = og; cx.fill();
+    cx.strokeStyle = 'rgba(200,160,80,.4)'; cx.lineWidth = 1; cx.stroke();
+    cx.font = `${Math.round(o.r * 1.15)}px serif`;
+    cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText('🪨', o.x, o.y);
+  });
+
+  // flowers
+  flowers.forEach(f => {
+    const fg = cx.createRadialGradient(f.x, f.y, 0, f.x, f.y, 32);
+    fg.addColorStop(0, 'rgba(112,232,144,.2)'); fg.addColorStop(1, 'rgba(112,232,144,0)');
+    cx.beginPath(); cx.arc(f.x, f.y, 32, 0, Math.PI * 2);
+    cx.fillStyle = fg; cx.fill();
+    cx.font = '20px serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText('🌸', f.x, f.y);
+  });
+
+  // bees
+  bees.forEach(b => {
+    const ang = Math.atan2(b.vy, b.vx);
+    const wingFlap = Math.abs(Math.sin(b.phase * 4)) * 0.4 + 0.6;
+
+    cx.save(); cx.translate(b.x, b.y); cx.rotate(ang);
+
+    // wings
+    cx.globalAlpha = 0.22 * wingFlap;
+    cx.beginPath(); cx.ellipse(-1, -2.5, 4, 2.2, -0.35, 0, Math.PI * 2);
+    cx.fillStyle = 'rgba(200,230,255,1)'; cx.fill();
+    cx.beginPath(); cx.ellipse(-1,  2.5, 4, 2.2,  0.35, 0, Math.PI * 2);
+    cx.fillStyle = 'rgba(200,230,255,1)'; cx.fill();
+    cx.globalAlpha = 1;
+
+    // body
+    cx.beginPath(); cx.ellipse(0, 0, 5, 2.6, 0, 0, Math.PI * 2);
+    cx.fillStyle = `hsl(${b.hue},88%,58%)`; cx.fill();
+
+    // stripe
+    cx.beginPath(); cx.ellipse(0.5, 0, 1.8, 2.2, 0, 0, Math.PI * 2);
+    cx.fillStyle = 'rgba(20,10,0,.35)'; cx.fill();
+
+    cx.restore();
+  });
+
+  // mode overlay hint
+  if (mode !== 'watch') {
+    cx.fillStyle = mode === 'obs'
+      ? 'rgba(240,80,64,.12)'
+      : 'rgba(112,232,144,.10)';
+    cx.fillRect(0, 0, W, H);
+    const hint = mode === 'obs' ? 'タップして岩を置く 🪨' : 'タップして花を移動 🌸';
+    cx.fillStyle = mode === 'obs' ? 'rgba(240,130,100,.7)' : 'rgba(112,232,144,.7)';
+    cx.font = '11px sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'top';
+    cx.fillText(hint, W / 2, 8);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// LOOP
+// ═══════════════════════════════════════════════════════
+function loop() {
+  tick();
+  draw();
+  animId = requestAnimationFrame(loop);
+}
+
+// ═══════════════════════════════════════════════════════
+// RESIZE
+// ═══════════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(animId);
+  setupCanvas();
+  // keep flower proportional
+  flowers = [{ x: W * 0.78, y: H * 0.28 }];
+  loop();
+});
+
+// ── BOOT ──────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>
